@@ -999,9 +999,9 @@ bool    overflow;                       /* true if overflow          */
         overflow = (!sign_bit && (numeric_bits & ashift32_bits[ shift_amt ])) ||
                    ( sign_bit && (numeric_bits & ashift32_bits[ shift_amt ])
                                               != ashift32_bits[ shift_amt ]);
-        /* Do the shift */
-        numeric_bits <<= shift_amt;
-        numeric_bits &= 0x7FFFFFFF;
+        /* Do the shift (shift counts >= 31 shift out all numeric bits;
+           a C shift of a 32-bit value by >= 32 is undefined behaviour) */
+        numeric_bits = (shift_amt < 31) ? ((numeric_bits << shift_amt) & 0x7FFFFFFF) : 0;
 
         /* Load the updated value into the R1 register */
         regs->GR_L(r1) = sign_bit | numeric_bits;

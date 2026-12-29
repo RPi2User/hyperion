@@ -638,7 +638,10 @@ U64              wCPU[ MAX_CPU_ENGS ];  /* Wait CPU time    (usecs)  */
         memset(partxinfo, 0, sizeof(DIAG204_X_PART));
         partxinfo->partnum = sysblk.lparnum;    /* Hercules partition */
         partxinfo->virtcpu = sysblk.cpus;
-        partxinfo->realcpu = hostinfo.num_procs;
+        /* Must match the number of CPU entries actually stored below
+           (was: hostinfo.num_procs, i.e. the number of HOST cpus, which
+           made the guest read far more entries than were provided) */
+        partxinfo->realcpu = sysblk.cpus;
         get_lparname(partxinfo->partname);
         get_sysname(partxinfo->cpcname);
         get_systype(partxinfo->osname);
@@ -684,11 +687,18 @@ U64              wCPU[ MAX_CPU_ENGS ];  /* Wait CPU time    (usecs)  */
         memset(partxinfo, 0, sizeof(DIAG204_X_PART));
         partxinfo->partnum = 0; /* Physical machine */
         partxinfo->virtcpu = sysblk.cpus;
-        partxinfo->realcpu = hostinfo.num_procs;
+        /* Must match the number of CPU entries actually stored below
+           (was: hostinfo.num_procs, i.e. the number of HOST cpus, which
+           made the guest read far more entries than were provided) */
+        partxinfo->realcpu = sysblk.cpus;
         memcpy(partxinfo->partname,physical,sizeof(physical));
 
         /* report all emulated physical cpu's */
-        cpuxinfo = (DIAG204_PART_CPU*)(partinfo + 1);
+        /* (was: '(DIAG204_PART_CPU*)(partinfo + 1)', which used the
+           UNINITIALIZED non-extended 'partinfo' pointer: the physical
+           CPU entries were written to a random host address and the
+           guest saw stale storage instead of CPU entries) */
+        cpuxinfo = (DIAG204_X_PART_CPU*)(partxinfo + 1);
         for(i = 0; i < sysblk.maxcpu; i++)
           if (IS_CPU_ONLINE(i))
           {
