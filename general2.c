@@ -998,7 +998,10 @@ bool    overflow;                       /* true if overflow          */
         /* Check for overflow */
         overflow = (!sign_bit && (numeric_bits & ashift32_bits[ shift_amt ])) ||
                    ( sign_bit && (numeric_bits & ashift32_bits[ shift_amt ])
-                                              != ashift32_bits[ shift_amt ]);
+                                              != ashift32_bits[ shift_amt ])
+                /* Beyond 31, zeros that were supplied on the right are
+                   shifted out too: always unlike a negative sign bit */
+                || (sign_bit && shift_amt > 31);
         /* Do the shift (shift counts >= 31 shift out all numeric bits;
            a C shift of a 32-bit value by >= 32 is undefined behaviour) */
         numeric_bits = (shift_amt < 31) ? ((numeric_bits << shift_amt) & 0x7FFFFFFF) : 0;

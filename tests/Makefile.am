@@ -500,6 +500,8 @@ EXTRA_DIST =                    \
      ShiftLeft.list             \
      ShiftLeft.pdf              \
      ShiftLeft.tst              \
+     sla-shift-31-63.tst        \
+     diag204.tst                \
      sigp.assemble              \
      sigp.listing               \
      sigp.tst                   \
