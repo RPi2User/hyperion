@@ -7014,12 +7014,32 @@ static void stsi_capability( const int stsicap_request )
     /* Generate a rough MSU and CPU capabilities based on current MIPS
      * per real CPU second, with a range of 1 - 2**23-1.
      */
-    sysblk.cpmcap = (U32)(CPU_Factor / MIPS_cpu) & 0x007FFFFFU;
+    /* PROGRAMMING NOTE: converting an out-of-range, infinite or NaN
+       floating-point value to an integer type is undefined behaviour
+       in C and yields DIFFERENT results on different host CPUs (x86
+       yields 0x8000000000000000 / 0, whereas POWER and ARM saturate
+       to 0xFFFFFFFF). Shortly after IPL the MIPS rate is frequently
+       0, infinite or NaN, so z/VM would see host-dependent values.
+       The code below produces the same values everywhere (identical
+       to what an x86 host has always produced) with no undefined
+       behaviour.                                                     */
+    {
+        long double  cap  = CPU_Factor / MIPS_cpu;
+        long double  rate = MIPS_cpu * Real_CPUs * MSU_Factor;
 
-    if (!sysblk.cpmcap)
-        sysblk.cpmcap = 1;
+        if (!(cap >= 0.0L) || cap >= 9223372036854775808.0L)  /* NaN/inf/huge */
+            sysblk.cpmcap = 0;
+        else
+            sysblk.cpmcap = (U32)(U64) cap & 0x007FFFFFU;
 
-    sysblk.cpmcr  = MIPS_cpu * Real_CPUs * MSU_Factor;
+        if (!sysblk.cpmcap)
+            sysblk.cpmcap = 1;
+
+        if (!(rate >= 0.0L) || rate >= 9223372036854775808.0L)
+            sysblk.cpmcr = 0;
+        else
+            sysblk.cpmcr = (U32)(U64) rate;
+    }
     sysblk.cpncap = sysblk.cpmcap;
     sysblk.cpccr  = sysblk.cpcai  = sysblk.cpncr = 0;
     sysblk.cpmpcr = sysblk.cpmtcr = sysblk.cpmcr;
