@@ -857,6 +857,33 @@ int load_ipl( U16 lcss, U16 devnum, int cpu, int clear )
 }
 
 /*-------------------------------------------------------------------*/
+/*  Load Normal Reset      (Diagnose 0x308 subcode 1)                */
+/*-------------------------------------------------------------------*/
+/*  Performs the same reset as Load Normal, but without reading      */
+/*  anything from an IPL device: storage is left unchanged and the   */
+/*  PSW the caller has placed at absolute location 0 is loaded. As   */
+/*  for any other z/Architecture IPL, the CPU ends up in ESA/390     */
+/*  mode and the PSW is an 8-byte ESA/390 PSW.                       */
+/*                                                                   */
+/*  intlock MUST be held on entry. MUST NOT be called on a CPU       */
+/*  thread, since system_reset waits for all of the CPUs to stop.    */
+/*-------------------------------------------------------------------*/
+#if defined( _390 ) && defined( _900 )
+int load_normal_reset( int cpu )
+{
+    int rc;
+
+    if ((rc = s390_common_load_begin( cpu, FALSE )) != 0)
+        return rc;
+
+    /* The system remains IPLed from the same device as before */
+    sysblk.ipled = TRUE;
+
+    return s390_common_load_finish( sysblk.regs[ cpu ] );
+}
+#endif
+
+/*-------------------------------------------------------------------*/
 /* initial_cpu_reset_all -- do initial_cpu_reset for every processor */
 /*-------------------------------------------------------------------*/
 void initial_cpu_reset_all()

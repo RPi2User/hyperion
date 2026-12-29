@@ -233,6 +233,33 @@ static void *stop_cpus_and_ipl(int *ipltype)
 #endif /* defined( FEATURE_PROGRAM_DIRECTED_REIPL ) */
 #endif // STOP_CPUS_AND_IPL
 
+#ifndef DIAG308_START_KERNEL_THREAD
+#define DIAG308_START_KERNEL_THREAD
+#if defined( _390 ) && defined( _900 )
+/*-------------------------------------------------------------------*/
+/* Diagnose 308 subcode 1 thread: a CPU cannot reset the system it   */
+/* is itself a part of, so the reset is done by a separate thread.   */
+/*-------------------------------------------------------------------*/
+static void* diag308_start_kernel_thread( void* arg )
+{
+    int cpu = (int)(uintptr_t) arg;
+
+    // "Diagnose 0x308 subcode 1: processor %s%02X load normal reset, ..."
+    WRMSG( HHC01903, "I", PTYPSTR( cpu ), cpu );
+
+    OBTAIN_INTLOCK( NULL );
+    {
+        /* (issues its own error message and leaves the CPU
+            stopped if the PSW at absolute zero is invalid) */
+        load_normal_reset( cpu );
+    }
+    RELEASE_INTLOCK( NULL );
+
+    return NULL;
+}
+#endif
+#endif // DIAG308_START_KERNEL_THREAD
+
 /*-------------------------------------------------------------------*/
 /* Diagnose instruction                                              */
 /*-------------------------------------------------------------------*/
@@ -557,22 +584,38 @@ U32   code;
 
         case DIAG308_START_KERNEL:
             /*-------------------------------------------------------*/
-            /* Linux for z uses this function code, without a        */
-            /* defined value, in a function named start_kernel (see  */
-            /* ZIPL stage3.c). The Diagnose instruction is DIAG      */
-            /* 1,1,0x308, with GPR 1 containing DIAG308_START_KERNEL */
-            /* (i.e. equal to 1). This author has no idea what       */
-            /* function start_kernel is expecting the Diagnose       */
-            /* instruction to do (other than starting the kernel!),  */
-            /* but the function does not check a return code, or     */
-            /* anything else, and is prepared for the Diagnose       */
-            /* instruction to program check. Fortunately, the        */
-            /* function code DIAG308_START_KERNEL and the return     */
-            /* code DIAG308_RC_OK both have the same value (i.e.     */
-            /* equal to 1), so we'll simply return without doing     */
-            /* anything, letting the function code become the        */
-            /* return code.                                          */
+            /* Load normal reset: reset all CPUs and the I/O         */
+            /* subsystem, leave storage unchanged, then load the PSW */
+            /* that the caller has stored at absolute location 0.    */
+            /*                                                       */
+            /* Used by ZIPL stage3 (start_kernel) to start the Linux */
+            /* kernel and by Linux itself for kexec and kdump. ZIPL  */
+            /* does not expect the instruction to ever complete and  */
+            /* has no code to handle it if it does: treating it as a */
+            /* no-op makes stage3 loop forever.                      */
             /*-------------------------------------------------------*/
+#if defined( FEATURE_001_ZARCH_INSTALLED_FACILITY ) && defined( _390 )
+          {
+            TID  tid;
+            int  rc;
+
+            /* Stop this CPU so that nothing following
+               the Diagnose instruction gets executed. */
+            OBTAIN_INTLOCK( regs );
+            {
+                regs->opinterv = 1;
+                regs->cpustate = CPUSTATE_STOPPING;
+                ON_IC_INTERRUPT( regs );
+            }
+            RELEASE_INTLOCK( regs );
+
+            rc = create_thread( &tid, DETACHED, diag308_start_kernel_thread,
+                (void*)(uintptr_t) regs->cpuad, "diag308_start_kernel" );
+            if (rc)
+                // "Error in function create_thread(): %s"
+                WRMSG( HHC00102, "E", strerror( rc ));
+          }
+#endif
             break;
 
 #if defined(FEATURE_PROGRAM_DIRECTED_REIPL)

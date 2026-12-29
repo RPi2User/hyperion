@@ -1305,7 +1305,7 @@ LOGM_DLL_IMPORT int  panel_command_capture( char* cmd, char** resp, bool quiet )
 #define HHC01900 "Diagnose 0x308 called: System is re-ipled"
 #define HHC01901 "Checking processor %s%02X"
 #define HHC01902 "Waiting 1 second for cpu's to stop"
-//efine HHC01903 (available)
+#define HHC01903 "Diagnose 0x308 subcode 1: processor %s%02X load normal reset, restarting from absolute zero PSW"
 //efine HHC01904 (available)
 #define HHC01905 "%04X triggered block I/O interrupt: code %4.4X parm %16.16"PRIX64" status %2.2X subcode %2.2X"
 #define HHC01906 "%04X d250_init32 s %i o %"PRIi64" b %"PRIi64" e %"PRIi64
