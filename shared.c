@@ -2445,9 +2445,8 @@ int             len;                    /* Request data length       */
 int             ix;                     /* Client index              */
 DEVBLK         *dev=NULL;               /* -> Device block           */
 time_t          now;                    /* Current time              */
-fd_set          selset;                 /* Read bit map for select   */
-int             maxfd;                  /* Max fd for select         */
-struct timeval  wait = {0};             /* Wait time for select      */
+struct pollfd   pfds[ SHARED_MAX_SYS ]; /* poll(): fds may be >= 1024 */
+int             maxfd;                  /* Max fd for poll           */
 BYTE            hdr[SHRD_HDR_SIZE + 65536];  /* Header + buffer      */
 BYTE           *buf = hdr + SHRD_HDR_SIZE;   /* Buffer               */
 char           *ipaddr = NULL;          /* IP addr of connected peer */
@@ -2559,7 +2558,12 @@ static const bool server_req = true;
     /* PROGRAMMING NOTE: the below loop runs with the device lock held! */
     while (dev->shrdconn)
     {
-        FD_ZERO( &selset );
+        for (ix = 0; ix < SHARED_MAX_SYS; ix++)
+        {
+            pfds[ix].fd      = -1;      // (poll ignores negative fds)
+            pfds[ix].events  = POLLIN;
+            pfds[ix].revents = 0;
+        }
         maxfd = -1;
 
         /* Get the current time */
@@ -2593,7 +2597,7 @@ static const bool server_req = true;
                 /* Otherwise set the fd if not waiting */
                 else if (!dev->shrd[ix]->waiting)
                 {
-                    FD_SET( dev->shrd[ix]->fd, &selset );
+                    pfds[ix].fd = dev->shrd[ix]->fd;
 
                     if (dev->shrd[ix]->fd >= maxfd)
                         maxfd = dev->shrd[ix]->fd + 1;
@@ -2617,14 +2621,11 @@ static const bool server_req = true;
                 continue;       // (then exit our thread)
 
             /* Wait for a client to send us a request */
-            wait.tv_sec = 0;
-            wait.tv_usec = SHARED_SELECT_WAIT_MSECS * 1000;
-
             RELEASE_DEVLOCK( dev );
             {
                 dev->shrdwait = 1;
                 {
-                    rc = select( maxfd, &selset, NULL, NULL, &wait );
+                    rc = poll( pfds, SHARED_MAX_SYS, SHARED_SELECT_WAIT_MSECS );
                 }
                 dev->shrdwait = 0;
 
@@ -2644,7 +2645,7 @@ static const bool server_req = true;
                     continue;
 
                 // "Shared: error in function %s: %s"
-                WRMSG( HHC00735, "E", "select()", strerror( HSO_errno ));
+                WRMSG( HHC00735, "E", "poll()", strerror( HSO_errno ));
                 break; // (exit our thread)
             }
 
@@ -2659,8 +2660,10 @@ static const bool server_req = true;
                 if (1
                     /* Is there a client at this slot? */
                     && dev->shrd[ix]
-                    /* Did select() say its socket is set? */
-                    && FD_ISSET( dev->shrd[ix]->fd, &selset )
+                    /* Did poll() say its socket is ready? */
+                    && pfds[ix].revents
+                    /* Same client as before the lock was released? */
+                    && pfds[ix].fd == dev->shrd[ix]->fd
                 )
                 {
                     /* Indicate this client has a pending request */
